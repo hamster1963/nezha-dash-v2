@@ -42,8 +42,8 @@ export default function Servers({
 		retry: false,
 	});
 	const hasServices =
-		!!serviceData?.data?.services &&
-		Object.keys(serviceData.data.services).length > 0;
+		Object.keys(serviceData?.data?.services ?? {}).length > 0 ||
+		Object.keys(serviceData?.data?.cycle_transfer_stats ?? {}).length > 0;
 	const { lastData } = useWebSocketContext();
 	const { status } = useStatus();
 	const nezhaWsData = lastData;

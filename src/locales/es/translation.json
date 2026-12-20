@@ -82,6 +82,7 @@
 	"cycleTransfer": {
 		"used": "Usado",
 		"total": "total",
+		"elapsed": "Ciclo transcurrido",
 		"nextUpdate": "próxima actualización"
 	},
 	"tabSwitch": {

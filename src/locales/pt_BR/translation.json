@@ -43,6 +43,7 @@
 	"cycleTransfer": {
 		"used": "Usado",
 		"total": "Total",
+		"elapsed": "Ciclo decorrido",
 		"nextUpdate": "Próxima atualização"
 	},
 	"serviceTracker": {

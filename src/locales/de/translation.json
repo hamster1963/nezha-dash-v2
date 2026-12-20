@@ -120,6 +120,7 @@
 	"cycleTransfer": {
 		"used": "benutzt",
 		"total": "gesamt",
+		"elapsed": "Verstrichener Zeitraum",
 		"nextUpdate": "nächstes update"
 	},
 	"footer": {

@@ -1,4 +1,5 @@
 import type React from "react";
+import { useEffect, useState } from "react";
 import type { CycleTransferStats, NezhaServer } from "@/types/nezha-api";
 
 import { CycleTransferStatsClient } from "./CycleTransferStatsClient";
@@ -14,7 +15,16 @@ export const CycleTransferStatsCard: React.FC<CycleTransferStatsProps> = ({
 	cycleStats,
 	className,
 }) => {
-	if (serverList.length === 0) {
+	const [now, setNow] = useState(Date.now);
+	const active = serverList.length > 0 && Object.keys(cycleStats).length > 0;
+	useEffect(() => {
+		if (!active) return;
+		const refresh = () => setNow(Date.now());
+		refresh();
+		const timer = window.setInterval(refresh, 60_000);
+		return () => window.clearInterval(timer);
+	}, [active]);
+	if (!active) {
 		return null;
 	}
 
@@ -67,6 +77,7 @@ export const CycleTransferStatsCard: React.FC<CycleTransferStatsProps> = ({
 							<CycleTransferStatsClient
 								key={`${cycleId}-${serverId}`}
 								name={cycleData.name}
+								now={now}
 								from={from}
 								to={to}
 								max={max}

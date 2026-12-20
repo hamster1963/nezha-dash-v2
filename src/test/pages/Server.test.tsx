@@ -561,6 +561,51 @@ describe("Servers page", () => {
 		expect(screen.getAllByTestId("server-card")).toHaveLength(2000);
 	});
 
+	it.each([
+		{},
+		null,
+		undefined,
+	])("supports cycle traffic with services %j and respects the display preference", async (services) => {
+		apiMocks.fetchService.mockResolvedValue({
+			success: true,
+			data: {
+				services,
+				cycle_transfer_stats: {
+					monthly: { name: "Monthly", transfer: { "1": 1024 } },
+				},
+			},
+		});
+		localStorage.setItem("showServices", "1");
+		const user = userEvent.setup();
+		const { container, queryClient } = renderServerPage({
+			connected: true,
+			lastData: websocketPayload([createServer({ id: 1 })]),
+		});
+		expect(await screen.findByTestId("service-tracker")).toHaveTextContent("1");
+
+		queryClient.setQueryData(["service"], {
+			success: true,
+			data: { services, cycle_transfer_stats: {} },
+		});
+		await waitFor(() => {
+			expect(screen.queryByTestId("service-tracker")).not.toBeInTheDocument();
+		});
+		expect(
+			container.querySelectorAll(".server-overview-controls section > button"),
+		).toHaveLength(2);
+		expect(localStorage.getItem("showServices")).toBe("1");
+
+		await queryClient.refetchQueries({ queryKey: ["service"] });
+		expect(await screen.findByTestId("service-tracker")).toHaveTextContent("1");
+		const controls = container.querySelectorAll(
+			".server-overview-controls section > button",
+		);
+		expect(controls).toHaveLength(3);
+		await user.click(controls[1]);
+		expect(screen.queryByTestId("service-tracker")).not.toBeInTheDocument();
+		expect(localStorage.getItem("showServices")).toBe("0");
+	});
+
 	it("toggles map and service tracker controls when service data exists", async () => {
 		apiMocks.fetchService.mockResolvedValue({
 			success: true,

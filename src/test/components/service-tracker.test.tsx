@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CycleTransferStatsCard } from "@/components/CycleTransferStats";
 import CycleTransferStatsClient from "@/components/CycleTransferStatsClient";
@@ -23,6 +23,33 @@ function renderWithQuery(ui: React.ReactElement) {
 }
 
 describe("ServiceTracker", () => {
+	it("orders by descending weight and ascending ID, treating missing weights as zero", async () => {
+		const checks = { up: [1], down: [0], delay: [1] };
+		apiMocks.fetchService.mockResolvedValue({
+			success: true,
+			data: {
+				services: {
+					2: { ...checks, service_name: "Probe legacy" },
+					10: { ...checks, service_name: "Probe ten", display_index: 3 },
+					3: { ...checks, service_name: "Probe three", display_index: 3 },
+					1: { ...checks, service_name: "Probe last", display_index: -1 },
+					4: { ...checks, service_name: "Probe zero", display_index: 0 },
+				},
+			},
+		});
+		renderWithQuery(<ServiceTracker serverList={[createServer()]} />);
+		expect(
+			(await screen.findAllByText(/^Probe /)).map(
+				(element) => element.textContent,
+			),
+		).toEqual([
+			"Probe three",
+			"Probe ten",
+			"Probe legacy",
+			"Probe zero",
+			"Probe last",
+		]);
+	});
 	it("shows the loading state while service data is pending", () => {
 		apiMocks.fetchService.mockReturnValue(new Promise(() => undefined));
 
@@ -121,6 +148,53 @@ describe("ServiceTracker", () => {
 });
 
 describe("CycleTransferStatsCard", () => {
+	it("shares one clock, clamps elapsed time, and ignores invalid and reversed intervals", () => {
+		vi.useFakeTimers();
+		try {
+			vi.setSystemTime(new Date("2025-01-01T00:00:00Z"));
+			const start = "2025-01-01T00:01:00Z",
+				end = "2025-01-01T00:03:00Z";
+			const cycle = {
+				name: "traffic",
+				max: 100,
+				min: 0,
+				transfer: { "1": 150 },
+				server_name: { "1": "edge" },
+				next_update: { "1": end },
+			};
+			const timers = vi.getTimerCount();
+			const { unmount } = render(
+				<CycleTransferStatsCard
+					serverList={[createServer()]}
+					cycleStats={{
+						valid: { ...cycle, from: { "1": start }, to: { "1": end } },
+						other: { ...cycle, from: start, to: end },
+						invalid: { ...cycle, from: "invalid", to: end },
+						zero: { ...cycle, from: start, to: start },
+						reversed: { ...cycle, from: end, to: start },
+					}}
+				/>,
+			);
+			expect(vi.getTimerCount()).toBe(timers + 1);
+			expect(screen.getAllByTitle("cycleTransfer.elapsed: 0.0%")).toHaveLength(
+				2,
+			);
+			act(() => vi.advanceTimersByTime(120000));
+			expect(
+				screen.getAllByTitle("cycleTransfer.elapsed: 50.0%")[0],
+			).toHaveStyle({ left: "50%" });
+			expect(screen.getAllByText("150.0%")).toHaveLength(5);
+			act(() => vi.advanceTimersByTime(120000));
+			expect(
+				screen.getAllByTitle("cycleTransfer.elapsed: 100.0%"),
+			).toHaveLength(2);
+			unmount();
+			expect(vi.getTimerCount()).toBe(timers);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("renders nothing for empty server lists", () => {
 		const { container } = render(
 			<CycleTransferStatsCard serverList={[]} cycleStats={{}} />,

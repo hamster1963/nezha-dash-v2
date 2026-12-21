@@ -47,13 +47,17 @@ export function ServiceTracker({ serverList }: { serverList: NezhaServer[] }) {
 	});
 
 	const serviceSummaries = useMemo(() => {
-		return Object.entries(serviceData?.data?.services ?? {}).map(
-			([name, data]) => ({
+		return Object.entries(serviceData?.data?.services ?? {})
+			.sort(
+				([idA, a], [idB, b]) =>
+					(b.display_index ?? 0) - (a.display_index ?? 0) ||
+					Number(idA) - Number(idB),
+			)
+			.map(([name, data]) => ({
 				...processServiceData(data),
 				name,
 				title: data.service_name,
-			}),
-		);
+			}));
 	}, [serviceData?.data?.services]);
 
 	if (isLoading) {

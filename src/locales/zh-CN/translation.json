@@ -43,6 +43,7 @@
 	"cycleTransfer": {
 		"used": "已使用",
 		"total": "总计",
+		"elapsed": "周期已过",
 		"nextUpdate": "下次更新"
 	},
 	"serviceTracker": {

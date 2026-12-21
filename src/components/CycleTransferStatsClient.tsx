@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 
 interface CycleTransferStatsClientProps {
 	name: string;
+	now?: number;
 	from: string;
 	to: string;
 	max: number;
@@ -20,9 +21,15 @@ interface CycleTransferStatsClientProps {
 
 export const CycleTransferStatsClient: React.FC<
 	CycleTransferStatsClientProps
-> = ({ name, from, to, max, serverStats, className }) => {
+> = ({ name, from, to, max, serverStats, className, now = Date.now() }) => {
 	const { t } = useTranslation();
 	const { backgroundImage: customBackgroundImage } = useRuntimeConfig();
+	const start = Date.parse(from);
+	const end = Date.parse(to);
+	const elapsed =
+		end > start
+			? Math.max(0, Math.min(100, ((now - start) / (end - start)) * 100))
+			: null;
 	return (
 		<div
 			className={cn(
@@ -70,6 +77,17 @@ export const CycleTransferStatsClient: React.FC<
 									className="absolute inset-0 bg-emerald-500 rounded-full transition-all duration-300"
 									style={{ width: `${Math.min(progress, 100)}%` }}
 								/>
+								{elapsed !== null && (
+									<span
+										className="absolute top-1/2 h-3 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-neutral-800 ring-1 ring-white dark:bg-white dark:ring-neutral-900"
+										style={{ left: `${elapsed}%` }}
+										title={`${t("cycleTransfer.elapsed")}: ${elapsed.toFixed(1)}%`}
+									>
+										<span className="sr-only">
+											{t("cycleTransfer.elapsed")}: {elapsed.toFixed(1)}%
+										</span>
+									</span>
+								)}
 							</div>
 						</div>
 

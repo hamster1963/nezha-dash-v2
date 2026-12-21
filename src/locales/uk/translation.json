@@ -59,6 +59,7 @@
 	"cycleTransfer": {
 		"used": "використано",
 		"total": "всього",
+		"elapsed": "Минуло за період",
 		"nextUpdate": "наступне оновлення"
 	},
 	"serviceTracker": {

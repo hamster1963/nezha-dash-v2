@@ -43,6 +43,7 @@
 	"cycleTransfer": {
 		"used": "பயன்படுத்தப்பட்டது",
 		"total": "மொத்தம்",
+		"elapsed": "கடந்த சுழற்சி நேரம்",
 		"nextUpdate": "அடுத்த புதுப்பிப்பு"
 	},
 	"serverDetail": {

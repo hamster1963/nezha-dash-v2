@@ -150,12 +150,19 @@ export function useSnapshot({ id, user, revoke }: Scope) {
 					task.signal,
 				);
 				if (pending !== task || task.signal.aborted) throw new Error();
-				if (["disabled", "unavailable", "pending"].includes(data.status))
+				if (data.status === "unavailable" || data.status === "pending") {
+					cancel();
+					cache = undefined;
+					setView(undefined);
+					revoke(true);
+					return;
+				}
+				if (data.status === "disabled")
 					throw new ApiError("Access unavailable", 200, undefined);
 				if (data.status !== "ready") {
 					cache = undefined;
 					setView({
-						status: ["offline", "stale", "error"].includes(data.status)
+						status: ["offline", "stale", "error", "limit"].includes(data.status)
 							? data.status
 							: "failed",
 					});

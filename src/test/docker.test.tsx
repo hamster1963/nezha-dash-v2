@@ -98,7 +98,7 @@ describe("read-only user inventory", () => {
 	});
 });
 
-it("maps Docker keys per object and never combines mixed responses", () => {
+it("consumes descriptive fields and rejects internal or mixed responses", () => {
 	const row = { i: "i", n: "app", s: "running", g: "app:1" };
 	const p = [{ a: "::1", u: 8080, d: 80, y: "tcp" }];
 	const page = { q: "ready", v: "vv", c: [{ ...row, p }] };
@@ -110,13 +110,15 @@ it("maps Docker keys per object and never combines mixed responses", () => {
 			{ id: "i", name: "app", state: "running", image: "app:1", ports },
 		],
 	};
-	expect(inventory(page)).toEqual(long);
-	expect(inventory({ q: "ready", a: 0, c: null }, true)).toEqual({
+	expect(inventory(long)).toEqual(long);
+	expect(
+		inventory({ status: "ready", updated_at: 0, containers: null }, true),
+	).toEqual({
 		status: "ready",
 		updated_at: 0,
 		containers: null,
 	});
-	expect(() => inventory(long)).toThrow();
+	expect(() => inventory(page)).toThrow();
 	for (const input of [
 		{ status: "ready", updated_at: 1 },
 		page,
@@ -125,7 +127,7 @@ it("maps Docker keys per object and never combines mixed responses", () => {
 		{ q: "ready", h: [{ n: "private" }] },
 	])
 		expect(() => inventory(input, true)).toThrow();
-	expect(inventory({ q: "ready", c: null }, true)).toEqual({
+	expect(inventory({ status: "ready", containers: null }, true)).toEqual({
 		status: "ready",
 		containers: null,
 	});
@@ -135,12 +137,12 @@ it("maps Docker keys per object and never combines mixed responses", () => {
 		[1, 0, 0, 2],
 		[513, 0, 0, 0],
 	]) {
-		expect(() => inventory({ q: "ready", s: summary })).toThrow();
+		expect(() => inventory({ status: "ready", summary })).toThrow();
 		expect(() =>
 			acceptSnapshot(undefined, { status: "ready", summary }),
 		).toThrow();
 	}
-	expect(inventory({ q: "ready", s: [1, 1, 0, 0], c: page.c })).toEqual({
+	expect(inventory({ ...long, summary: [1, 1, 0, 0] })).toEqual({
 		status: "ready",
 		summary: [1, 1, 0, 0],
 	});
@@ -149,7 +151,7 @@ it("maps Docker keys per object and never combines mixed responses", () => {
 		{ nodes: [long] },
 		{ ...page, status: "ready" },
 		{ ...long, c: page.c },
-		{ ...page, c: [{ ...page.c[0], id: "collision" }] },
+		{ ...long, containers: [{ ...long.containers[0], i: "collision" }] },
 	])
 		expect(() => inventory(invalid)).toThrow();
 });

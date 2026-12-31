@@ -4,6 +4,7 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useEffectEvent,
 	useState,
 	useSyncExternalStore,
 } from "react";
@@ -25,7 +26,11 @@ function register() {
 if (i18n.isInitialized) register();
 else i18n.on("initialized", register);
 
-export type Scope = { id: string; user: string; revoke: () => void };
+export type Scope = {
+	id: string;
+	user: string;
+	revoke: (temporary?: boolean) => void;
+};
 export async function read<T>(
 	scope: Scope,
 	query: string,
@@ -74,41 +79,52 @@ export function useDockerTab(
 			return "";
 		return `${user || 0}/${id}/${mode}`;
 	});
-	const [grant, setGrant] = useState("");
-	const active = !!key && key === grant;
-	const revoke = useCallback(() => setGrant(""), []);
+	const [grant, setGrant] = useState<{ key: string; scope: Scope }>();
+	const scope = grant?.key === key ? grant.scope : null;
+	const hasGrant = useEffectEvent(() => !!scope);
 	useEffect(() => {
-		if (current === dock && !active) select("Detail");
-	}, [active, current, select]);
+		if (current === dock && !scope) select("Detail");
+	}, [scope, current, select]);
 	useEffect(() => {
-		setGrant("");
+		setGrant(undefined);
 		if (!key || !id) return;
 		let req: AbortController | undefined;
-		let granted = false;
-		const probe = async () => {
-			if (document.hidden) return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const cancel = () => {
+			clearTimeout(timer);
 			req?.abort();
+			req = undefined;
+		};
+		const revoke = (temporary = false) => {
+			cancel();
+			setGrant(undefined);
+			if (temporary && !document.hidden) timer = setTimeout(probe, 10000);
+		};
+		const scope = { id, user: key.split("/")[0], revoke };
+		const probe = async () => {
+			if (document.hidden || req) return;
+			clearTimeout(timer);
 			const task = new AbortController();
 			req = task;
-			const timer = setTimeout(() => task.abort(), 10000);
+			const timeout = setTimeout(() => task.abort(), 10000);
 			try {
-				const r = await read<{ status: string }>(
-					{ id, user: key.split("/")[0], revoke },
-					"probe=1",
-					task.signal,
-				);
+				const r = await read<{ status: string }>(scope, "probe=1", task.signal);
+				if (req !== task || task.signal.aborted || document.hidden) return;
+				if (["ready", "stale", "error", "limit"].includes(r.status))
+					setGrant({ key, scope });
+				else if (["pending", "unavailable", "offline"].includes(r.status))
+					revoke(true);
+			} catch (error) {
 				if (
 					req === task &&
-					!task.signal.aborted &&
-					["ready", "stale", "error"].includes(r.status)
-				) {
-					granted = true;
-					setGrant(key);
-				}
-			} catch {
-				/* Old panels and unavailable nodes have no entry. */
+					!(
+						error instanceof ApiError &&
+						[200, 401, 403, 404].includes(error.status)
+					)
+				)
+					revoke(true);
 			} finally {
-				clearTimeout(timer);
+				clearTimeout(timeout);
 				if (req === task) req = undefined;
 			}
 		};
@@ -116,12 +132,7 @@ export function useDockerTab(
 			typeof BroadcastChannel !== "undefined"
 				? new BroadcastChannel("nezha-docker-scope")
 				: null;
-		const reset = () => {
-			granted = false;
-			req?.abort();
-			req = undefined;
-			setGrant("");
-		};
+		const reset = () => revoke();
 		if (channel) channel.onmessage = reset;
 		window.addEventListener("pagehide", reset);
 		const restore = (e: PageTransitionEvent) => {
@@ -130,7 +141,7 @@ export function useDockerTab(
 		window.addEventListener("pageshow", restore);
 		void probe();
 		const visible = () => {
-			if (!document.hidden && !granted && !req) void probe();
+			if (!hasGrant()) void probe();
 		};
 		document.addEventListener("visibilitychange", visible);
 		window.addEventListener("online", visible);
@@ -140,11 +151,10 @@ export function useDockerTab(
 			window.removeEventListener("pageshow", restore);
 			document.removeEventListener("visibilitychange", visible);
 			window.removeEventListener("online", visible);
-			req?.abort();
-			req = undefined;
+			cancel();
 		};
-	}, [key, id, revoke]);
-	return active && id ? { id, user: key.split("/")[0], revoke } : null;
+	}, [key, id]);
+	return scope;
 }
 
 export function DockerSection({ scope }: { scope: Scope }) {

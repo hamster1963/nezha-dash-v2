@@ -8,6 +8,7 @@ import RetryableLazy from "@/components/RetryableLazy";
 import ServerDetailOverview from "@/components/ServerDetailOverview";
 import TabSwitch from "@/components/TabSwitch";
 import { Separator } from "@/components/ui/separator";
+import { DockerSection, dock, useDockerTab } from "@/features/docker/access";
 import {
 	getPreloadedServerDetailChart,
 	loadServerDetailChart,
@@ -33,6 +34,8 @@ export default function ServerDetail() {
 	const [currentTab, setCurrentTab] = useState(tabs[0]);
 
 	const { id: server_id } = useParams();
+	const scope = useDockerTab(server_id, currentTab, setCurrentTab);
+	if (scope) tabs.push(dock);
 
 	if (!server_id) {
 		return <Navigate to="/404" replace />;
@@ -43,7 +46,13 @@ export default function ServerDetail() {
 			<ServerDetailOverview server_id={server_id} />
 			<section className="flex items-center my-2 w-full">
 				<Separator className="flex-1" />
-				<div className="flex justify-center w-full max-w-50">
+				<div
+					className={
+						scope
+							? "flex justify-center px-2 max-w-full"
+							: "flex justify-center w-full max-w-50"
+					}
+				>
 					<TabSwitch
 						tabs={tabs}
 						currentTab={currentTab}
@@ -57,6 +66,9 @@ export default function ServerDetail() {
 				<ServerDetailSummary server_id={Number(server_id)} />
 			</section> */}
 
+			{scope && currentTab === dock && (
+				<DockerSection key={`${scope.user}/${scope.id}`} scope={scope} />
+			)}
 			{currentTab === tabs[0] && (
 				<RetryableLazy
 					load={loadServerDetailChart}

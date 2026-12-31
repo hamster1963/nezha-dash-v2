@@ -45,22 +45,24 @@ export default function TabSwitch({
 					<div
 						key={tab}
 						ref={setItemRef(index)}
-						onClick={() => {
-							if (currentTab !== tab) {
-								enableIndicatorAnimation();
-							}
-							setCurrentTab(tab);
-						}}
 						className={cn(
-							"relative cursor-pointer rounded-3xl px-2.5 py-2 text-[13px] font-semibold transition-all duration-500   ease-in-out hover:text-stone-950  hover:dark:text-stone-50",
+							"relative rounded-3xl text-[13px] font-semibold transition-all duration-500   ease-in-out hover:text-stone-950  hover:dark:text-stone-50",
 							currentTab === tab
 								? "text-black dark:text-white"
 								: "text-stone-400 dark:text-stone-500",
 						)}
 					>
-						<div className="relative z-20 flex items-center gap-1">
-							<p className="whitespace-nowrap">{t(`tabSwitch.${tab}`)}</p>
-						</div>
+						<button
+							type="button"
+							aria-pressed={currentTab === tab}
+							onClick={() => {
+								if (currentTab !== tab) enableIndicatorAnimation();
+								setCurrentTab(tab);
+							}}
+							className="relative z-20 flex cursor-pointer items-center gap-1 rounded-3xl px-2.5 py-2"
+						>
+							<span className="whitespace-nowrap">{t(`tabSwitch.${tab}`)}</span>
+						</button>
 					</div>
 				))}
 			</div>

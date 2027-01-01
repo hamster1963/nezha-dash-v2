@@ -5,6 +5,7 @@ import {
 	useContext,
 	useEffect,
 	useEffectEvent,
+	useRef,
 	useState,
 	useSyncExternalStore,
 } from "react";
@@ -71,17 +72,24 @@ export function useDockerTab(
 		const auth = cache.find<LoginUserResponse>({
 			queryKey: ["login-user"],
 		})?.state;
-		const config = setting?.data?.data?.config;
-		const user = auth?.status === "success" ? auth.data?.data?.id : undefined;
-		const mode = config?.docker_visibility;
+		const mode = setting?.data?.data?.config?.docker_visibility;
 		if (
-			setting?.status !== "success" ||
-			!(mode === "public" || (mode === "authorized" && user))
+			setting?.status === "success" &&
+			mode !== "public" &&
+			mode !== "authorized"
 		)
 			return "";
+		if (setting?.status === "error" || auth?.status === "error") return "retry";
+		if (setting?.status !== "success" || auth?.status !== "success")
+			return null;
+		const user = auth.data?.data?.id;
+		if (mode !== "public" && !user) return "";
 		return `${user || 0}/${id}/${mode}`;
 	});
-	const key = identity && revision >= 0 ? `${identity}/${revision}` : "";
+	const key =
+		identity && identity !== "retry" && revision >= 0
+			? `${identity}/${revision}`
+			: "";
 	const [grant, setGrant] = useState<{ key: string; scope: Scope }>();
 	const scope = grant?.key === key ? grant.scope : null;
 	useEffect(() => {
@@ -104,13 +112,37 @@ export function useDockerTab(
 		};
 	}, [client]);
 	const hasGrant = useEffectEvent(() => !!scope);
+	const leave = useEffectEvent(() => {
+		if (current === dock) select("Detail");
+	});
+	const previousUser = useRef("");
 	useEffect(() => {
-		if (current === dock && !scope) select("Detail");
-	}, [scope, current, select]);
+		if (identity === "retry") {
+			// Retry only failed queries. A cached profile is not proof of access.
+			const timer = setInterval(() => {
+				if (document.hidden) return;
+				void client?.refetchQueries(
+					{
+						predicate: (q) =>
+							q.state.status === "error" &&
+							(q.queryKey[0] === "setting" || q.queryKey[0] === "login-user"),
+					},
+					{ cancelRefetch: false },
+				);
+			}, 10000);
+			return () => clearInterval(timer);
+		}
+		if (identity === null) return;
+		const user = identity.split("/")[0];
+		if (!identity || (previousUser.current && previousUser.current !== user))
+			leave();
+		previousUser.current = user;
+	}, [identity, client]);
 	useEffect(() => {
 		setGrant(undefined);
 		if (!key || !id) return;
 		let req: AbortController | undefined;
+		let denied = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const cancel = () => {
 			clearTimeout(timer);
@@ -120,11 +152,14 @@ export function useDockerTab(
 		const revoke = (temporary = false) => {
 			cancel();
 			setGrant(undefined);
-			if (temporary && !document.hidden) timer = setTimeout(probe, 10000);
+			if (!temporary) {
+				denied = true;
+				leave();
+			} else if (!document.hidden) timer = setTimeout(probe, 10000);
 		};
 		const scope = { id, user: key.split("/")[0], revoke };
 		const probe = async () => {
-			if (document.hidden || req) return;
+			if (denied || document.hidden || req) return;
 			clearTimeout(timer);
 			const task = new AbortController();
 			req = task;
@@ -134,23 +169,22 @@ export function useDockerTab(
 				if (req !== task || task.signal.aborted || document.hidden) return;
 				if (["ready", "stale", "error", "limit"].includes(r.status))
 					setGrant({ key, scope });
-				else if (["pending", "unavailable", "offline"].includes(r.status))
-					revoke(true);
+				else revoke(["pending", "unavailable", "offline"].includes(r.status));
 			} catch (error) {
-				if (
-					req === task &&
-					!(
-						error instanceof ApiError &&
-						[200, 401, 403, 404].includes(error.status)
-					)
-				)
-					revoke(true);
+				if (req !== task) return;
+				const terminal =
+					error instanceof ApiError &&
+					[200, 401, 403, 404].includes(error.status);
+				revoke(!terminal);
 			} finally {
 				clearTimeout(timeout);
 				if (req === task) req = undefined;
 			}
 		};
-		const reset = () => revoke();
+		const reset = () => {
+			cancel();
+			setGrant(undefined);
+		};
 		window.addEventListener("pagehide", reset);
 		const restore = (e: PageTransitionEvent) => {
 			if (e.persisted) void probe();

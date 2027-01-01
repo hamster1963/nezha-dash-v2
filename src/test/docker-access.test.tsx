@@ -29,19 +29,19 @@ const full = {
 		containers: [{ id: "id", name: "web", image: "image", state: "running" }],
 	},
 };
-function mount(visible = true) {
+function mount(visible = true, tab = "Detail") {
 	const client = new QueryClient();
 	request.mockClear();
 	if (visible) client.setQueryData(["setting"], setting("authorized"));
 	client.setQueryData(["login-user"], { data: { id: 7 } });
 	const select = vi.fn();
-	const hook = renderHook((id: string) => useDockerTab(id, "Detail", select), {
+	const hook = renderHook((id: string) => useDockerTab(id, tab, select), {
 		initialProps: "1",
 		wrapper: ({ children }: PropsWithChildren) => (
 			<QueryClientProvider client={client}>{children}</QueryClientProvider>
 		),
 	});
-	return { ...hook, client };
+	return { ...hook, client, select };
 }
 
 it.each([
@@ -97,6 +97,66 @@ const tick = (ms: number) =>
 	act(async () => {
 		await vi.advanceTimersByTimeAsync(ms);
 	});
+
+it.each([
+	"login-user",
+	"setting",
+])("recovers in the selected tab after a failed %s refresh", async (key) => {
+	vi.useFakeTimers();
+	request.mockResolvedValue(ready);
+	const hook = mount(true, "Containers");
+	await act(async () =>
+		hook.client.setQueryData(["setting"], setting("public")),
+	);
+	await tick(0);
+	expect(hook.result.current?.user).toBe("7");
+	hook.select.mockClear();
+	request.mockClear();
+	const profile = hook.client.getQueryData([key]);
+	const refresh = vi
+		.fn()
+		.mockRejectedValueOnce(new Error("offline"))
+		.mockResolvedValue(profile);
+	await act(async () => {
+		await hook.client
+			.fetchQuery({ queryKey: [key], queryFn: refresh, retry: false })
+			.catch(() => {});
+	});
+	expect(hook.result.current).toBeNull();
+	expect(request).not.toHaveBeenCalled();
+	await tick(10000);
+	expect(hook.result.current?.user).toBe("7");
+	expect(request).toHaveBeenCalledTimes(1);
+	expect(request.mock.calls[0][1].headers["X-Nezha-User"]).toBe("7");
+	expect(hook.select).not.toHaveBeenCalled();
+	await act(async () => hook.client.setQueryData(["login-user"], null));
+	await tick(0);
+	expect(hook.select).toHaveBeenCalledWith("Detail");
+	expect(hook.result.current?.user).not.toBe("7");
+});
+
+it("retries a transfer in place but stops on a confirmed denial", async () => {
+	vi.useFakeTimers();
+	request
+		.mockResolvedValueOnce({ success: true, data: { status: "pending" } })
+		.mockResolvedValueOnce(ready)
+		.mockRejectedValue(new ApiError("permission denied", 200, undefined));
+	const hook = mount(true, "Containers");
+	await tick(0);
+	expect(hook.result.current).toBeNull();
+	await tick(10000);
+	expect(hook.result.current?.user).toBe("7");
+	expect(hook.select).not.toHaveBeenCalled();
+	const scope = hook.result.current as Scope;
+	const snapshot = renderHook(() => useSnapshot(scope));
+	await tick(0);
+	snapshot.unmount();
+	expect(hook.result.current).toBeNull();
+	expect(hook.select).toHaveBeenCalledWith("Detail");
+	window.dispatchEvent(new Event("online"));
+	await tick(30000);
+	expect(request).toHaveBeenCalledTimes(3);
+});
 
 it.each([
 	"unavailable",

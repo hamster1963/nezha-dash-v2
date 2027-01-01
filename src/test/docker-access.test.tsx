@@ -15,6 +15,7 @@ afterEach(() => {
 	request.mockReset();
 	vi.useRealTimers();
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 });
 
 const setting = (docker_visibility: string) => ({
@@ -156,5 +157,64 @@ it("clears prior rows on denial even when an older request arrives late", async 
 	await tick(60000);
 	expect(hook.result.current).toBeNull();
 	expect(snapshot.result.current.view?.containers).toBeUndefined();
+	expect(request).toHaveBeenCalledTimes(4);
+});
+
+function broadcast() {
+	let notify!: () => void;
+	vi.stubGlobal(
+		"BroadcastChannel",
+		class {
+			set onmessage(fn: () => void) {
+				notify = fn;
+			}
+			close() {}
+		},
+	);
+	return () => act(async () => notify());
+}
+
+it("refreshes settings and user on a broadcast even when hidden", async () => {
+	const notify = broadcast();
+	const hook = mount(false);
+	hook.client.setQueryData(["setting"], setting("hidden"));
+	const refresh = vi
+		.spyOn(hook.client, "invalidateQueries")
+		.mockImplementation(async ({ queryKey } = {}) => {
+			if (queryKey?.[0] === "setting")
+				hook.client.setQueryData(["setting"], setting("public"));
+			if (queryKey?.[0] === "login-user")
+				hook.client.setQueryData(["login-user"], null);
+		});
+	request.mockResolvedValueOnce(ready);
+	await notify();
+	expect(refresh).toHaveBeenCalledTimes(2);
+	expect(hook.result.current?.user).toBe("0");
+	expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("reprobes the same user and ignores a late prior probe after denial", async () => {
+	const notify = broadcast();
+	request.mockResolvedValue(ready);
+	const hook = mount();
+	await act(async () => {});
+	const old = hook.result.current;
+	expect(old?.user).toBe("7");
+	await notify();
+	expect(hook.result.current?.user).toBe("7");
+	expect(hook.result.current).not.toBe(old);
+	let resolve!: (v: typeof ready) => void;
+	request
+		.mockReturnValueOnce(
+			new Promise((done) => {
+				resolve = done;
+			}),
+		)
+		.mockRejectedValueOnce(new ApiError("Forbidden", 403, undefined));
+	await notify();
+	expect(hook.result.current).toBeNull();
+	await notify();
+	await act(async () => resolve(ready));
+	expect(hook.result.current).toBeNull();
 	expect(request).toHaveBeenCalledTimes(4);
 });

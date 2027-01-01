@@ -52,18 +52,20 @@ export async function read<T>(
 }
 type Setting = { data: { config: { docker_visibility?: string } } };
 
-// Observe existing queries without creating an observer that refetches either one.
+// Observe existing queries and refresh both after cross-window access changes.
 export function useDockerTab(
 	id: string | undefined,
 	current: string,
 	select: (tab: string) => void,
 ) {
-	const cache = useContext(QueryClientContext)?.getQueryCache();
+	const client = useContext(QueryClientContext);
+	const cache = client?.getQueryCache();
+	const [revision, setRevision] = useState(0);
 	const subscribe = useCallback(
 		(notify: () => void) => cache?.subscribe(notify) ?? (() => {}),
 		[cache],
 	);
-	const key = useSyncExternalStore(subscribe, () => {
+	const identity = useSyncExternalStore(subscribe, () => {
 		if (!cache || !id || !/^[1-9]\d*$/.test(id)) return "";
 		const setting = cache.find<Setting>({ queryKey: ["setting"] })?.state;
 		const auth = cache.find<LoginUserResponse>({
@@ -79,8 +81,28 @@ export function useDockerTab(
 			return "";
 		return `${user || 0}/${id}/${mode}`;
 	});
+	const key = identity && revision >= 0 ? `${identity}/${revision}` : "";
 	const [grant, setGrant] = useState<{ key: string; scope: Scope }>();
 	const scope = grant?.key === key ? grant.scope : null;
+	useEffect(() => {
+		if (!client || typeof BroadcastChannel === "undefined") return;
+		const channel = new BroadcastChannel("nezha-docker-scope");
+		let latest = 0;
+		channel.onmessage = async () => {
+			const current = ++latest;
+			setGrant(undefined);
+			setRevision(-1);
+			await Promise.all([
+				client.invalidateQueries({ queryKey: ["setting"] }),
+				client.invalidateQueries({ queryKey: ["login-user"] }),
+			]);
+			if (current === latest) setRevision(current);
+		};
+		return () => {
+			latest++;
+			channel.close();
+		};
+	}, [client]);
 	const hasGrant = useEffectEvent(() => !!scope);
 	useEffect(() => {
 		if (current === dock && !scope) select("Detail");
@@ -128,12 +150,7 @@ export function useDockerTab(
 				if (req === task) req = undefined;
 			}
 		};
-		const channel =
-			typeof BroadcastChannel !== "undefined"
-				? new BroadcastChannel("nezha-docker-scope")
-				: null;
 		const reset = () => revoke();
-		if (channel) channel.onmessage = reset;
 		window.addEventListener("pagehide", reset);
 		const restore = (e: PageTransitionEvent) => {
 			if (e.persisted) void probe();
@@ -146,7 +163,6 @@ export function useDockerTab(
 		document.addEventListener("visibilitychange", visible);
 		window.addEventListener("online", visible);
 		return () => {
-			channel?.close();
 			window.removeEventListener("pagehide", reset);
 			window.removeEventListener("pageshow", restore);
 			document.removeEventListener("visibilitychange", visible);

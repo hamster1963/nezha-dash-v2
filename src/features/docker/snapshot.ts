@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/http";
 import { read, type Scope } from "./access";
-import { counts } from "./keys";
 
 export type Row = {
 	id: string;
@@ -87,8 +86,8 @@ export function elapsed(r: Row, now: number) {
 }
 // Only a matching version in this active session can reuse a previous list.
 export function acceptSnapshot(old: View | undefined, v: View): View {
-	if (v.summary !== undefined)
-		return { status: v.status, summary: counts(v.summary) };
+	// read() already validated and stripped public summaries of private fields.
+	if (v.summary !== undefined) return v;
 	if (v.unchanged) {
 		if (
 			!old?.version ||

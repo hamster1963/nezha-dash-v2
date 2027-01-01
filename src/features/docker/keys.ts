@@ -1,4 +1,4 @@
-export function counts(value: unknown): number[] {
+function counts(value: unknown): number[] {
 	if (
 		!Array.isArray(value) ||
 		value.length !== 4 ||

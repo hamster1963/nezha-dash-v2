@@ -33,7 +33,8 @@ describe("read-only user inventory", () => {
 		});
 		expect(base.containers?.[0]).toMatchObject(privateRow);
 		const projected = { status: "ready", summary: [1, 1, 0, 0] };
-		expect(acceptSnapshot(base, { ...projected })).toStrictEqual(projected);
+		const summary = inventory({ ...base, ...projected, unchanged: true }, true);
+		expect(acceptSnapshot(base, summary)).toStrictEqual(projected);
 		const next = acceptSnapshot(base, {
 			...full,
 			version: "b",
@@ -138,9 +139,7 @@ it("consumes descriptive fields and rejects internal or mixed responses", () => 
 		[513, 0, 0, 0],
 	]) {
 		expect(() => inventory({ status: "ready", summary })).toThrow();
-		expect(() =>
-			acceptSnapshot(undefined, { status: "ready", summary }),
-		).toThrow();
+		expect(() => inventory({ status: "ready", summary }, true)).toThrow();
 	}
 	expect(inventory({ ...long, summary: [1, 1, 0, 0] })).toEqual({
 		status: "ready",
